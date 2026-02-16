@@ -3,16 +3,19 @@
 import { ChatHelp } from "@/components/chat/chat-help"
 import { useChatHandler } from "@/components/chat/chat-hooks/use-chat-handler"
 import { ChatInput } from "@/components/chat/chat-input"
-import { ChatSettings } from "@/components/chat/chat-settings"
+import { PreviousChatsSidebar } from "@/components/chat/previous-chats-sidebar"
 import { ChatUI } from "@/components/chat/chat-ui"
-import { QuickSettings } from "@/components/chat/quick-settings"
 import { Brand } from "@/components/ui/brand"
 import { ChatbotUIContext } from "@/context/context"
 import useHotkey from "@/lib/hooks/use-hotkey"
+import { supabase } from "@/lib/supabase/browser-client"
 import { useTheme } from "next-themes"
+import { useRouter } from "next/navigation"
 import { useContext } from "react"
 
 export default function ChatPage() {
+  const router = useRouter()
+
   useHotkey("o", () => handleNewChat())
   useHotkey("l", () => {
     handleFocusChatInput()
@@ -24,6 +27,12 @@ export default function ChatPage() {
 
   const { theme } = useTheme()
 
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    router.push("/login")
+    router.refresh()
+  }
+
   return (
     <>
       {chatMessages.length === 0 ? (
@@ -33,11 +42,16 @@ export default function ChatPage() {
           </div>
 
           <div className="absolute left-2 top-2">
-            <QuickSettings />
+            <PreviousChatsSidebar />
           </div>
 
-          <div className="absolute right-2 top-2">
-            <ChatSettings />
+          <div className="absolute m-3 right-2 top-2 flex items-center space-x-2">
+            <button
+              className="font-semibold bg-primary text-primary-foreground rounded-md border border-DEFAULT px-5 py-3 text-xl hover:opacity-80"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
           </div>
 
           <div className="flex grow flex-col items-center justify-center" />

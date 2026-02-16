@@ -5,7 +5,6 @@ import { CHAT_SETTING_LIMITS } from "@/lib/chat-setting-limits"
 import { ChatSettings } from "@/types"
 import { IconInfoCircle } from "@tabler/icons-react"
 import { FC, useContext } from "react"
-import { ModelSelect } from "../models/model-select"
 import { AdvancedSettings } from "./advanced-settings"
 import { Checkbox } from "./checkbox"
 import { Label } from "./label"
@@ -42,12 +41,9 @@ export const ChatSettingsForm: FC<ChatSettingsFormProps> = ({
       <div className="space-y-1">
         <Label>Model</Label>
 
-        <ModelSelect
-          selectedModelId={chatSettings.model}
-          onSelectModel={model => {
-            onChangeChatSettings({ ...chatSettings, model })
-          }}
-        />
+        <div className="bg-background border-input rounded border-2 px-3 py-2 text-sm">
+          {chatSettings.model}
+        </div>
       </div>
 
       <div className="space-y-1">

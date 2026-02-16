@@ -1,19 +1,50 @@
-"use client"
-
-import { ChatbotUISVG } from "@/components/icons/chatbotui-svg"
+import { Database } from "@/supabase/types"
+import { createServerClient } from "@supabase/ssr"
 import { IconArrowRight } from "@tabler/icons-react"
-import { useTheme } from "next-themes"
 import Link from "next/link"
+import { cookies } from "next/headers"
+import { redirect } from "next/navigation"
 
-export default function HomePage() {
-  const { theme } = useTheme()
+interface HomePageProps {
+  params: {
+    locale: string
+  }
+}
+
+export default async function HomePage({ params: { locale } }: HomePageProps) {
+  const cookieStore = cookies()
+  const supabase = createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        get(name: string) {
+          return cookieStore.get(name)?.value
+        }
+      }
+    }
+  )
+
+  const session = (await supabase.auth.getSession()).data.session
+  if (session) {
+    const { data: homeWorkspace } = await supabase
+      .from("workspaces")
+      .select("*")
+      .eq("user_id", session.user.id)
+      .eq("is_home", true)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle()
+
+    if (homeWorkspace) {
+      redirect(`/${locale}/${homeWorkspace.id}/chat`)
+    }
+
+    redirect(`/${locale}/setup`)
+  }
 
   return (
     <div className="flex size-full flex-col items-center justify-center">
-      <div>
-        <ChatbotUISVG theme={theme === "dark" ? "dark" : "light"} scale={0.3} />
-      </div>
-
       <div className="mt-2 text-4xl font-bold">AI Chatbot</div>
 
       <Link

@@ -11,8 +11,16 @@ export async function middleware(request: NextRequest) {
     const { supabase, response } = createClient(request)
 
     const session = await supabase.auth.getSession()
+    const pathname = request.nextUrl.pathname
+    const pathSegments = pathname.split("/").filter(Boolean)
+    const firstSegment = pathSegments[0] || ""
+    const isLocaleRootPath =
+      pathSegments.length === 1 && i18nConfig.locales.includes(firstSegment)
+    const isRootPath = pathname === "/"
+    const localePrefix = isLocaleRootPath ? `/${firstSegment}` : ""
 
-    const redirectToChat = session && request.nextUrl.pathname === "/"
+    const redirectToChat =
+      !!session.data.session && (isRootPath || isLocaleRootPath)
 
     if (redirectToChat) {
       const { data: homeWorkspace, error } = await supabase
@@ -25,11 +33,13 @@ export async function middleware(request: NextRequest) {
         .maybeSingle()
 
       if (error || !homeWorkspace) {
-        return NextResponse.redirect(new URL("/setup", request.url))
+        return NextResponse.redirect(
+          new URL(`${localePrefix}/setup`, request.url)
+        )
       }
 
       return NextResponse.redirect(
-        new URL(`/${homeWorkspace.id}/chat`, request.url)
+        new URL(`${localePrefix}/${homeWorkspace.id}/chat`, request.url)
       )
     }
 

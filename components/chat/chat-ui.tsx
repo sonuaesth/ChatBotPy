@@ -9,8 +9,9 @@ import { getMessagesByChatId } from "@/db/messages"
 import { getMessageImageFromStorage } from "@/db/storage/message-images"
 import { convertBlobToBase64 } from "@/lib/blob-to-b64"
 import useHotkey from "@/lib/hooks/use-hotkey"
+import { supabase } from "@/lib/supabase/browser-client"
 import { LLMID, MessageImage } from "@/types"
-import { useParams } from "next/navigation"
+import { useParams, useRouter } from "next/navigation"
 import { FC, useContext, useEffect, useState } from "react"
 import { ChatHelp } from "./chat-help"
 import { useScroll } from "./chat-hooks/use-scroll"
@@ -25,6 +26,7 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
   useHotkey("o", () => handleNewChat())
 
   const params = useParams()
+  const router = useRouter()
 
   const {
     setChatMessages,
@@ -42,6 +44,12 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
   } = useContext(ChatbotUIContext)
 
   const { handleNewChat, handleFocusChatInput } = useChatHandler()
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    router.push("/login")
+    router.refresh()
+  }
 
   const {
     messagesStartRef,
@@ -198,6 +206,12 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
       </div>
 
       <div className="absolute right-4 top-1 flex h-[40px] items-center space-x-2">
+        <button
+          className="rounded-md border border-DEFAULT px-3 py-1 text-xs hover:opacity-80"
+          onClick={handleLogout}
+        >
+          Logout
+        </button>
         <ChatSecondaryButtons />
       </div>
 

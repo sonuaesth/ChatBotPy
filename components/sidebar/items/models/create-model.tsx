@@ -16,7 +16,6 @@ export const CreateModel: FC<CreateModelProps> = ({ isOpen, onOpenChange }) => {
 
   const [isTyping, setIsTyping] = useState(false)
 
-  const [apiKey, setApiKey] = useState("")
   const [baseUrl, setBaseUrl] = useState("")
   const [description, setDescription] = useState("")
   const [modelId, setModelId] = useState("")
@@ -34,7 +33,7 @@ export const CreateModel: FC<CreateModelProps> = ({ isOpen, onOpenChange }) => {
       createState={
         {
           user_id: profile.user_id,
-          api_key: apiKey,
+          api_key: "",
           base_url: baseUrl,
           description,
           context_length: contextLength,
@@ -86,17 +85,6 @@ export const CreateModel: FC<CreateModelProps> = ({ isOpen, onOpenChange }) => {
             <div className="pt-1 text-xs italic">
               Your API must be compatible with the OpenAI SDK.
             </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label>API Key</Label>
-
-            <Input
-              type="password"
-              placeholder="API Key..."
-              value={apiKey}
-              onChange={e => setApiKey(e.target.value)}
-            />
           </div>
 
           <div className="space-y-1">

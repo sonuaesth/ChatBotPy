@@ -13,7 +13,6 @@ interface ModelItemProps {
 export const ModelItem: FC<ModelItemProps> = ({ model }) => {
   const [isTyping, setIsTyping] = useState(false)
 
-  const [apiKey, setApiKey] = useState(model.api_key)
   const [baseUrl, setBaseUrl] = useState(model.base_url)
   const [description, setDescription] = useState(model.description)
   const [modelId, setModelId] = useState(model.model_id)
@@ -28,7 +27,6 @@ export const ModelItem: FC<ModelItemProps> = ({ model }) => {
       icon={<IconSparkles height={30} width={30} />}
       updateState={
         {
-          api_key: apiKey,
           base_url: baseUrl,
           description,
           context_length: contextLength,
@@ -71,17 +69,6 @@ export const ModelItem: FC<ModelItemProps> = ({ model }) => {
             <div className="pt-1 text-xs italic">
               Your API must be compatible with the OpenAI SDK.
             </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label>API Key</Label>
-
-            <Input
-              type="password"
-              placeholder="API Key..."
-              value={apiKey}
-              onChange={e => setApiKey(e.target.value)}
-            />
           </div>
 
           <div className="space-y-1">

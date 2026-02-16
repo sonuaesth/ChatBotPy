@@ -162,7 +162,7 @@ export const GlobalState: FC<GlobalStateProps> = ({ children }) => {
       setProfile(profile)
 
       if (!profile.has_onboarded) {
-        return router.push("/setup")
+        return router.push("/")
       }
 
       const workspaces = await getWorkspacesByUserId(user.id)

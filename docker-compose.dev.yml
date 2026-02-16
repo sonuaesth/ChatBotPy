@@ -1,0 +1,21 @@
+services:
+  chatbotpy-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    container_name: chatbotpy-dev
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: "true"
+      WATCHPACK_POLLING: "true"
+      NEXT_PUBLIC_OLLAMA_URL: ${NEXT_PUBLIC_OLLAMA_URL:-http://host.docker.internal:11434}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    restart: unless-stopped

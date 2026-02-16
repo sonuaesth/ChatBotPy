@@ -1,0 +1,12 @@
+services:
+  chatbotpy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    container_name: chatbotpy
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    restart: unless-stopped

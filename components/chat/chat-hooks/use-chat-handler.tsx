@@ -271,6 +271,7 @@ export const useChatHandler = () => {
       }
 
       let generatedText = ""
+      let assistantImagePaths: string[] = []
 
       if (selectedTools.length > 0) {
         setToolInUse("Tools")
@@ -321,7 +322,7 @@ export const useChatHandler = () => {
             setToolInUse
           )
         } else {
-          generatedText = await handleHostedChat(
+          const hostedResult = await handleHostedChat(
             payload,
             profile!,
             modelData!,
@@ -335,6 +336,9 @@ export const useChatHandler = () => {
             setChatMessages,
             setToolInUse
           )
+
+          generatedText = hostedResult.generatedText
+          assistantImagePaths = hostedResult.assistantImagePaths
         }
       }
 
@@ -371,6 +375,7 @@ export const useChatHandler = () => {
         modelData!,
         messageContent,
         generatedText,
+        assistantImagePaths,
         newMessageImages,
         isRegeneration,
         retrievedFileItems,

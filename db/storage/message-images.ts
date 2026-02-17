@@ -21,13 +21,24 @@ export const uploadMessageImage = async (path: string, image: File) => {
 }
 
 export const getMessageImageFromStorage = async (filePath: string) => {
+  if (!filePath) return ""
+
+  if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
+    return filePath
+  }
+
+  if (filePath.startsWith("data:")) {
+    return filePath
+  }
+
   const { data, error } = await supabase.storage
     .from("message_images")
     .createSignedUrl(filePath, 60 * 60 * 24) // 24hrs
 
   if (error) {
-    throw new Error("Error downloading message image")
+    console.warn("Error downloading message image:", filePath, error.message)
+    return ""
   }
 
-  return data.signedUrl
+  return data?.signedUrl || ""
 }

@@ -427,13 +427,13 @@ export const handleCreateChat = async (
   profile: Tables<"profiles">,
   selectedWorkspace: Tables<"workspaces">,
   messageContent: string,
-  selectedAssistant: Tables<"assistants">,
+  selectedAssistant: Tables<"assistants"> | null,
   newMessageFiles: ChatFile[],
   setSelectedChat: React.Dispatch<React.SetStateAction<Tables<"chats"> | null>>,
   setChats: React.Dispatch<React.SetStateAction<Tables<"chats">[]>>,
   setChatFiles: React.Dispatch<React.SetStateAction<ChatFile[]>>
 ) => {
-  const createdChat = await createChat({
+  const createdChat = (await createChat({
     user_id: profile.user_id,
     workspace_id: selectedWorkspace.id,
     assistant_id: selectedAssistant?.id || null,
@@ -445,13 +445,13 @@ export const handleCreateChat = async (
     prompt: chatSettings.prompt,
     temperature: chatSettings.temperature,
     embeddings_provider: chatSettings.embeddingsProvider
-  })
+  })) as Tables<"chats">
 
   setSelectedChat(createdChat)
   setChats(chats => [createdChat, ...chats])
 
   await createChatFiles(
-    newMessageFiles.map(file => ({
+    newMessageFiles.map((file: ChatFile) => ({
       user_id: profile.user_id,
       chat_id: createdChat.id,
       file_id: file.id
@@ -520,10 +520,10 @@ export const handleCreateMessages = async (
 
     setChatMessages(finalChatMessages)
   } else {
-    const createdMessages = await createMessages([
+    const createdMessages = (await createMessages([
       finalUserMessage,
       finalAssistantMessage
-    ])
+    ])) as Tables<"messages">[]
 
     // Upload each image (stored in newMessageImages) for the user message to message_images bucket
     const uploadPromises = newMessageImages

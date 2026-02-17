@@ -1,7 +1,13 @@
-"use client"
+import { redirect } from "next/navigation"
 
-import { ChatUI } from "@/components/chat/chat-ui"
+interface ChatIdPageProps {
+  params: {
+    locale: string
+    workspaceid: string
+    chatid: string
+  }
+}
 
-export default function ChatIDPage() {
-  return <ChatUI />
+export default function ChatIDPage({ params }: ChatIdPageProps) {
+  redirect(`/${params.locale}/${params.workspaceid}/chat?chatid=${params.chatid}`)
 }

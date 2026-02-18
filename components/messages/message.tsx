@@ -379,12 +379,15 @@ export const Message: FC<MessageProps> = ({
         <div className="mt-3 flex flex-wrap gap-2">
           {message.image_paths.map((path, index) => {
             const item = chatImages.find(image => image.path === path)
+            const imageSrc = path.startsWith("data")
+              ? path
+              : item?.base64 || item?.url || path
 
             return (
-              <Image
+              <img
                 key={index}
                 className="cursor-pointer rounded hover:opacity-50"
-                src={path.startsWith("data") ? path : item?.base64}
+                src={imageSrc}
                 alt="message image"
                 width={300}
                 height={300}
@@ -392,8 +395,8 @@ export const Message: FC<MessageProps> = ({
                   setSelectedImage({
                     messageId: message.id,
                     path,
-                    base64: path.startsWith("data") ? path : item?.base64 || "",
-                    url: path.startsWith("data") ? "" : item?.url || "",
+                    base64: imageSrc,
+                    url: path.startsWith("data") ? "" : imageSrc,
                     file: null
                   })
 

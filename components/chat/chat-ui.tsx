@@ -13,7 +13,6 @@ import { supabase } from "@/lib/supabase/browser-client"
 import { LLMID, MessageImage } from "@/types"
 import { useParams, useRouter } from "next/navigation"
 import { FC, useContext, useEffect, useState } from "react"
-import { ChatHelp } from "./chat-help"
 import { useScroll } from "./chat-hooks/use-scroll"
 import { ChatInput } from "./chat-input"
 import { ChatMessages } from "./chat-messages"
@@ -67,17 +66,19 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
 
   useEffect(() => {
     const fetchData = async () => {
-      await fetchMessages()
-      await fetchChat()
-
-      scrollToBottom()
-      setIsAtBottom(true)
+      try {
+        await fetchMessages()
+        await fetchChat()
+      } finally {
+        scrollToBottom()
+        setIsAtBottom(true)
+        setLoading(false)
+      }
     }
 
     if (params.chatid) {
       fetchData().then(() => {
         handleFocusChatInput()
-        setLoading(false)
       })
     } else {
       setLoading(false)
@@ -91,19 +92,34 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
       message =>
         message.image_paths
           ? message.image_paths.map(async imagePath => {
-              const url = await getMessageImageFromStorage(imagePath)
+              let url = ""
+              try {
+                url = await getMessageImageFromStorage(imagePath)
+              } catch {
+                url = ""
+              }
 
               if (url) {
-                const response = await fetch(url)
-                const blob = await response.blob()
-                const base64 = await convertBlobToBase64(blob)
+                try {
+                  const response = await fetch(url)
+                  const blob = await response.blob()
+                  const base64 = await convertBlobToBase64(blob)
 
-                return {
-                  messageId: message.id,
-                  path: imagePath,
-                  base64,
-                  url,
-                  file: null
+                  return {
+                    messageId: message.id,
+                    path: imagePath,
+                    base64,
+                    url,
+                    file: null
+                  }
+                } catch {
+                  return {
+                    messageId: message.id,
+                    path: imagePath,
+                    base64: "",
+                    url,
+                    file: null
+                  }
                 }
               }
 
@@ -209,8 +225,16 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
         <button
           className="rounded-md border border-DEFAULT px-3 py-1 text-xs hover:opacity-80"
           onClick={handleLogout}
+          aria-label="Logout"
+          title="Logout"
         >
-          Logout
+          <span className="sr-only">Logout</span>
+          <img
+            src="/icons/logout.svg"
+            alt=""
+            className="block size-4"
+            aria-hidden="true"
+          />
         </button>
         <ChatSecondaryButtons />
       </div>
@@ -236,9 +260,6 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
         <ChatInput />
       </div>
 
-      <div className="absolute bottom-2 right-2 hidden md:block lg:bottom-4 lg:right-4">
-        <ChatHelp />
-      </div>
     </div>
   )
 }

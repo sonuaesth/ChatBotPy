@@ -23,6 +23,25 @@ import React from "react"
 import { toast } from "sonner"
 import { v4 as uuidv4 } from "uuid"
 
+type HostedChatResult = {
+  generatedText: string
+  assistantImagePaths: string[]
+}
+
+const looksLikeImageRequest = (message: string) => {
+  const input = message.toLowerCase().trim()
+
+  if (input.startsWith("/image ")) return true
+
+  const imageWords = ["image", "picture", "photo", "illustration", "render"]
+  const creationWords = ["generate", "create", "make", "draw", "design"]
+
+  return (
+    imageWords.some(word => input.includes(word)) &&
+    creationWords.some(word => input.includes(word))
+  )
+}
+
 export const validateChatSettings = (
   chatSettings: ChatSettings | null,
   modelData: LLM | undefined,
@@ -200,7 +219,7 @@ export const handleHostedChat = async (
   setFirstTokenReceived: React.Dispatch<React.SetStateAction<boolean>>,
   setChatMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>,
   setToolInUse: React.Dispatch<React.SetStateAction<string>>
-) => {
+): Promise<HostedChatResult> => {
   const provider =
     modelData.provider === "openai" && profile.use_azure_openai
       ? "azure"
@@ -224,6 +243,61 @@ export const handleHostedChat = async (
     customModelId: provider === "custom" ? modelData.hostedId : ""
   }
 
+  const lastUserMessage =
+    payload.chatMessages[payload.chatMessages.length - 1]?.message.content ?? ""
+  const shouldGenerateImage =
+    provider === "openai" && looksLikeImageRequest(lastUserMessage)
+
+  if (shouldGenerateImage) {
+    const imageResponse = await fetchChatResponse(
+      apiEndpoint,
+      {
+        mode: "image",
+        prompt: lastUserMessage
+      },
+      true,
+      newAbortController,
+      setIsGenerating,
+      setChatMessages
+    )
+
+    const imageData = await imageResponse.json()
+    const assistantImagePaths: string[] = (imageData?.data ?? [])
+      .map((item: { b64_json?: string; url?: string }) => {
+        if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`
+        if (item?.url) return item.url
+        return ""
+      })
+      .filter(Boolean)
+
+    const generatedText =
+      assistantImagePaths.length > 0
+        ? "Generated image:"
+        : "I could not generate an image for that prompt."
+
+    setFirstTokenReceived(true)
+    setToolInUse("none")
+    setChatMessages(prev =>
+      prev.map(chatMessage =>
+        chatMessage.message.id === tempAssistantChatMessage.message.id
+          ? {
+              ...chatMessage,
+              message: {
+                ...chatMessage.message,
+                content: generatedText,
+                image_paths: assistantImagePaths
+              }
+            }
+          : chatMessage
+      )
+    )
+
+    return {
+      generatedText,
+      assistantImagePaths
+    }
+  }
+
   const response = await fetchChatResponse(
     apiEndpoint,
     requestBody,
@@ -233,7 +307,7 @@ export const handleHostedChat = async (
     setChatMessages
   )
 
-  return await processResponse(
+  const generatedText = await processResponse(
     response,
     isRegeneration
       ? payload.chatMessages[payload.chatMessages.length - 1]
@@ -244,6 +318,11 @@ export const handleHostedChat = async (
     setChatMessages,
     setToolInUse
   )
+
+  return {
+    generatedText,
+    assistantImagePaths: []
+  }
 }
 
 export const fetchChatResponse = async (
@@ -348,13 +427,13 @@ export const handleCreateChat = async (
   profile: Tables<"profiles">,
   selectedWorkspace: Tables<"workspaces">,
   messageContent: string,
-  selectedAssistant: Tables<"assistants">,
+  selectedAssistant: Tables<"assistants"> | null,
   newMessageFiles: ChatFile[],
   setSelectedChat: React.Dispatch<React.SetStateAction<Tables<"chats"> | null>>,
   setChats: React.Dispatch<React.SetStateAction<Tables<"chats">[]>>,
   setChatFiles: React.Dispatch<React.SetStateAction<ChatFile[]>>
 ) => {
-  const createdChat = await createChat({
+  const createdChat = (await createChat({
     user_id: profile.user_id,
     workspace_id: selectedWorkspace.id,
     assistant_id: selectedAssistant?.id || null,
@@ -366,13 +445,13 @@ export const handleCreateChat = async (
     prompt: chatSettings.prompt,
     temperature: chatSettings.temperature,
     embeddings_provider: chatSettings.embeddingsProvider
-  })
+  })) as Tables<"chats">
 
   setSelectedChat(createdChat)
   setChats(chats => [createdChat, ...chats])
 
   await createChatFiles(
-    newMessageFiles.map(file => ({
+    newMessageFiles.map((file: ChatFile) => ({
       user_id: profile.user_id,
       chat_id: createdChat.id,
       file_id: file.id
@@ -391,6 +470,7 @@ export const handleCreateMessages = async (
   modelData: LLM,
   messageContent: string,
   generatedText: string,
+  assistantImagePaths: string[],
   newMessageImages: MessageImage[],
   isRegeneration: boolean,
   retrievedFileItems: Tables<"file_items">[],
@@ -420,7 +500,7 @@ export const handleCreateMessages = async (
     model: modelData.modelId,
     role: "assistant",
     sequence_number: chatMessages.length + 1,
-    image_paths: []
+    image_paths: assistantImagePaths
   }
 
   let finalChatMessages: ChatMessage[] = []
@@ -430,7 +510,8 @@ export const handleCreateMessages = async (
 
     const updatedMessage = await updateMessage(lastStartingMessage.id, {
       ...lastStartingMessage,
-      content: generatedText
+      content: generatedText,
+      image_paths: assistantImagePaths
     })
 
     chatMessages[chatMessages.length - 1].message = updatedMessage
@@ -439,10 +520,10 @@ export const handleCreateMessages = async (
 
     setChatMessages(finalChatMessages)
   } else {
-    const createdMessages = await createMessages([
+    const createdMessages = (await createMessages([
       finalUserMessage,
       finalAssistantMessage
-    ])
+    ])) as Tables<"messages">[]
 
     // Upload each image (stored in newMessageImages) for the user message to message_images bucket
     const uploadPromises = newMessageImages

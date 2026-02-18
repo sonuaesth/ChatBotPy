@@ -124,7 +124,7 @@ export async function buildFinalMessages(
   finalMessages = finalMessages.map(message => {
     let content
 
-    if (message.image_paths.length > 0) {
+    if (message.role === "user" && message.image_paths.length > 0) {
       content = [
         {
           type: "text",
@@ -257,4 +257,3 @@ export async function adaptMessagesForGoogleGemini(
   }
   return geminiMessages
 }
-

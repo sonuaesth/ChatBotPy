@@ -227,9 +227,12 @@ export const handleHostedChat = async (
 
   let draftMessages = await buildFinalMessages(payload, profile, chatImages)
 
-  let formattedMessages : any[] = []
+  let formattedMessages: any[] = []
   if (provider === "google") {
-    formattedMessages = await adaptMessagesForGoogleGemini(payload, draftMessages)
+    formattedMessages = await adaptMessagesForGoogleGemini(
+      payload,
+      draftMessages
+    )
   } else {
     formattedMessages = draftMessages
   }
@@ -245,15 +248,21 @@ export const handleHostedChat = async (
 
   const lastUserMessage =
     payload.chatMessages[payload.chatMessages.length - 1]?.message.content ?? ""
-  const shouldGenerateImage =
-    provider === "openai" && looksLikeImageRequest(lastUserMessage)
+
+  const shouldGenerateImage = looksLikeImageRequest(lastUserMessage)
 
   if (shouldGenerateImage) {
+    const imageDataUrls = newMessageImages
+      .map(image => image.base64)
+      .filter(Boolean)
+
     const imageResponse = await fetchChatResponse(
-      apiEndpoint,
+      "/api/chat/google",
       {
         mode: "image",
-        prompt: lastUserMessage
+        prompt: lastUserMessage,
+        images: imageDataUrls,
+        chatSettings: payload.chatSettings
       },
       true,
       newAbortController,

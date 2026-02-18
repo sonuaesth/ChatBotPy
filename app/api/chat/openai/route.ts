@@ -86,9 +86,14 @@ export async function POST(request: Request) {
         return message
       }
 
+      const content = message.content
+        .filter(part => part.type !== "image_url")
+        .map(part => part.content)
+        .join("")
+
       return {
         ...message,
-        content: message.content.filter(part => part.type !== "image_url")
+        content
       }
     })
 

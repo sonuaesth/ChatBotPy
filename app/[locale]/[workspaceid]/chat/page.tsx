@@ -1,6 +1,5 @@
 "use client"
 
-import { ChatHelp } from "@/components/chat/chat-help"
 import { useChatHandler } from "@/components/chat/chat-hooks/use-chat-handler"
 import { ChatInput } from "@/components/chat/chat-input"
 import { ChatMessages } from "@/components/chat/chat-messages"
@@ -205,8 +204,16 @@ export default function ChatPage() {
         <button
           className="font-semibold bg-primary text-primary-foreground rounded-md border border-DEFAULT px-5 py-3 text-xl hover:opacity-80"
           onClick={handleLogout}
+          aria-label="Logout"
+          title="Logout"
         >
-          Logout
+          <span className="sr-only">Logout</span>
+          <img
+            src="/icons/logout.svg"
+            alt=""
+            className="block size-6"
+            aria-hidden="true"
+          />
         </button>
       </div>
 
@@ -222,9 +229,6 @@ export default function ChatPage() {
         <ChatInput />
       </div>
 
-      <div className="absolute bottom-2 right-2 hidden md:block lg:bottom-4 lg:right-4">
-        <ChatHelp />
-      </div>
     </div>
   )
 }

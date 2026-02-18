@@ -13,7 +13,6 @@ import { supabase } from "@/lib/supabase/browser-client"
 import { LLMID, MessageImage } from "@/types"
 import { useParams, useRouter } from "next/navigation"
 import { FC, useContext, useEffect, useState } from "react"
-import { ChatHelp } from "./chat-help"
 import { useScroll } from "./chat-hooks/use-scroll"
 import { ChatInput } from "./chat-input"
 import { ChatMessages } from "./chat-messages"
@@ -226,8 +225,16 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
         <button
           className="rounded-md border border-DEFAULT px-3 py-1 text-xs hover:opacity-80"
           onClick={handleLogout}
+          aria-label="Logout"
+          title="Logout"
         >
-          Logout
+          <span className="sr-only">Logout</span>
+          <img
+            src="/icons/logout.svg"
+            alt=""
+            className="block size-4"
+            aria-hidden="true"
+          />
         </button>
         <ChatSecondaryButtons />
       </div>
@@ -253,9 +260,6 @@ export const ChatUI: FC<ChatUIProps> = ({}) => {
         <ChatInput />
       </div>
 
-      <div className="absolute bottom-2 right-2 hidden md:block lg:bottom-4 lg:right-4">
-        <ChatHelp />
-      </div>
     </div>
   )
 }

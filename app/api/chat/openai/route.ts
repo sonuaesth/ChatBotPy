@@ -79,9 +79,22 @@ export async function POST(request: Request) {
       )
     }
 
+    const sanitizedMessages = (
+      messages as ChatCompletionCreateParamsBase["messages"]
+    ).map(message => {
+      if (!Array.isArray(message.content) || message.role === "user") {
+        return message
+      }
+
+      return {
+        ...message,
+        content: message.content.filter(part => part.type !== "image_url")
+      }
+    })
+
     const response = await openai.chat.completions.create({
       model: FORCED_CHAT_MODEL as ChatCompletionCreateParamsBase["model"],
-      messages: messages as ChatCompletionCreateParamsBase["messages"],
+      messages: sanitizedMessages,
       temperature: chatSettings.temperature,
       max_tokens: 4096,
       stream: true

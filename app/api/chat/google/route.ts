@@ -1,9 +1,11 @@
 import { checkApiKey, getServerProfile } from "@/lib/server/server-chat-helpers"
+import { createClient } from "@/lib/supabase/server"
 import { getBase64FromDataURL, getMediaTypeFromDataURL } from "@/lib/utils"
 import { ChatSettings } from "@/types"
 import { GoogleGenerativeAI } from "@google/generative-ai"
+import { cookies } from "next/headers"
 
-export const runtime = "edge"
+export const runtime = "nodejs"
 
 type ChatMode = "chat" | "image"
 
@@ -14,13 +16,15 @@ export async function POST(request: Request) {
     chatSettings,
     messages,
     prompt,
-    images
+    images,
+    chatId
   } = json as {
     mode?: ChatMode
     chatSettings: ChatSettings
     messages?: any[]
     prompt?: string
     images?: string[]
+    chatId?: string
   }
 
   try {
@@ -38,7 +42,7 @@ export async function POST(request: Request) {
       }
 
       const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image"
-      const imageParts = (images || [])
+      let imageParts = (images || [])
         .map(image => {
           const data = getBase64FromDataURL(image)
           const mimeType = getMediaTypeFromDataURL(image)
@@ -53,6 +57,86 @@ export async function POST(request: Request) {
           }
         })
         .filter(Boolean)
+
+      if (imageParts.length === 0 && chatId) {
+        const supabase = createClient(cookies())
+        const supabaseAny = supabase as any
+        const {
+          data: { user }
+        } = await supabase.auth.getUser()
+
+        if (user) {
+          let { data: referenceAsset, error: referenceAssetError } =
+            await supabaseAny
+              .from("user_image_assets")
+              .select("bucket, storage_path, mime_type")
+              .eq("user_id", user.id)
+              .eq("chat_id", chatId)
+              .eq("purpose", "outfit_reference")
+              .eq("is_primary", true)
+              .maybeSingle()
+
+          if (referenceAssetError) {
+            return new Response(
+              JSON.stringify({ message: referenceAssetError.message }),
+              { status: 500 }
+            )
+          }
+
+          // Fallback for older rows that were stored without reference flags.
+          if (!referenceAsset) {
+            const { data: fallbackAsset, error: fallbackAssetError } =
+              await supabaseAny
+                .from("user_image_assets")
+                .select("bucket, storage_path, mime_type")
+                .eq("user_id", user.id)
+                .eq("chat_id", chatId)
+                .order("created_at", { ascending: false })
+                .limit(1)
+                .maybeSingle()
+
+            if (fallbackAssetError) {
+              return new Response(
+                JSON.stringify({ message: fallbackAssetError.message }),
+                { status: 500 }
+              )
+            }
+
+            referenceAsset = fallbackAsset
+          }
+
+          if (referenceAsset?.bucket && referenceAsset?.storage_path) {
+            const { data: signedData, error: signedError } = await supabase.storage
+              .from(referenceAsset.bucket)
+              .createSignedUrl(referenceAsset.storage_path, 60)
+
+            if (!signedError && signedData?.signedUrl) {
+              const binary = await fetch(signedData.signedUrl)
+              if (binary.ok) {
+                const arrayBuffer = await binary.arrayBuffer()
+                imageParts = [
+                  {
+                    inlineData: {
+                      data: Buffer.from(arrayBuffer).toString("base64"),
+                      mimeType: referenceAsset.mime_type || "image/jpeg"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+
+      if (imageParts.length === 0) {
+        return new Response(
+          JSON.stringify({
+            message:
+              "No reference image found for this chat. Upload one user photo first."
+          }),
+          { status: 400 }
+        )
+      }
 
       const styledPrompt = `${prompt}
 

@@ -8,6 +8,9 @@ type Body = {
   chatId: string
   messageId?: string
   images: string[]
+  purpose?: "general" | "outfit_reference"
+  isPrimary?: boolean
+  replace?: boolean
 }
 
 function extFromMime(mime: string) {
@@ -22,26 +25,69 @@ function extFromMime(mime: string) {
 
 export async function POST(request: Request) {
   const supabase = createClient(cookies())
+  const supabaseAny = supabase as any
   const { data: auth } = await supabase.auth.getUser()
   const user = auth?.user
   if (!user) {
     return new Response("Unauthorized", { status: 401 })
   }
-  const { chatId, messageId, images } = (await request.json()) as Body
+  const {
+    chatId,
+    messageId,
+    images,
+    purpose = "general",
+    isPrimary = false,
+    replace = false
+  } = (await request.json()) as Body
   if (!chatId || !Array.isArray(images) || images.length === 0) {
     return new Response("chatId and images are required", { status: 400 })
   }
 
   const uploadedPaths: string[] = []
-  const insertedMessages: any[] = []
+  const insertedAssetIds: string[] = []
 
-  for (const image of images) {
+  if (purpose === "outfit_reference" && isPrimary) {
+    const { data: existingPrimary, error: existingPrimaryError } = await supabaseAny
+      .from("user_image_assets")
+      .select("id, storage_path")
+      .eq("user_id", user.id)
+      .eq("chat_id", chatId)
+      .eq("purpose", "outfit_reference")
+      .eq("is_primary", true)
+      .maybeSingle()
+
+    if (existingPrimaryError) {
+      return new Response(existingPrimaryError.message, { status: 500 })
+    }
+
+    if (existingPrimary && !replace) {
+      return Response.json({
+        paths: [existingPrimary.storage_path],
+        assetIds: [existingPrimary.id],
+        reused: true
+      })
+    }
+
+    if (existingPrimary && replace) {
+      const { error: clearPrimaryError } = await supabaseAny
+        .from("user_image_assets")
+        .update({ is_primary: false } as any)
+        .eq("id", existingPrimary.id)
+        .eq("user_id", user.id)
+
+      if (clearPrimaryError) {
+        return new Response(clearPrimaryError.message, { status: 500 })
+      }
+    }
+  }
+
+  for (const [index, image] of images.entries()) {
     const mimeType = getMediaTypeFromDataURL(image)
     const b64 = getBase64FromDataURL(image)
     if (!mimeType || !b64) continue
 
     const bytes = Buffer.from(b64, "base64")
-    const filePath = `${user.id}/${chatId}/${messageId ?? Date.now()}.${extFromMime(mimeType)}`
+    const filePath = `${user.id}/${chatId}/${messageId ?? "no-message"}/${crypto.randomUUID()}.${extFromMime(mimeType)}`
 
     const { error: uploadError } = await supabase.storage
       .from("message_images")
@@ -51,7 +97,7 @@ export async function POST(request: Request) {
       return new Response(uploadError.message, { status: 500 })
     }
 
-    const { data: asset, error: assetError } = await supabase
+    const { data: asset, error: assetError } = await supabaseAny
       .from("user_image_assets")
       .insert({
         user_id: user.id,
@@ -60,7 +106,9 @@ export async function POST(request: Request) {
         bucket: "message_images",
         storage_path: filePath,
         mime_type: mimeType,
-        size_bytes: bytes.byteLength
+        size_bytes: bytes.byteLength,
+        purpose,
+        is_primary: isPrimary && index === 0
       })
       .select("id")
       .single()
@@ -70,8 +118,8 @@ export async function POST(request: Request) {
     }
 
     uploadedPaths.push(filePath)
-    insertedMessages.push(asset.id)
+    insertedAssetIds.push(asset.id)
   }
 
-  return Response.json({ path: uploadedPaths, assetsIds: insertedMessages })
+  return Response.json({ paths: uploadedPaths, assetIds: insertedAssetIds })
 }

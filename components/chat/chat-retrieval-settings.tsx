@@ -21,7 +21,8 @@ export const ChatRetrievalSettings: FC<ChatRetrievalSettingsProps> = ({}) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogTrigger>
+      <DialogTrigger asChild>
+        <span className="inline-flex">
         <WithTooltip
           delayDuration={0}
           side="top"
@@ -33,6 +34,7 @@ export const ChatRetrievalSettings: FC<ChatRetrievalSettingsProps> = ({}) => {
             />
           }
         />
+        </span>
       </DialogTrigger>
 
       <DialogContent>

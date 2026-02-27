@@ -23,17 +23,17 @@ export const ChatRetrievalSettings: FC<ChatRetrievalSettingsProps> = ({}) => {
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <span className="inline-flex">
-        <WithTooltip
-          delayDuration={0}
-          side="top"
-          display={<div>Adjust retrieval settings.</div>}
-          trigger={
-            <IconAdjustmentsHorizontal
-              className="cursor-pointer pt-[4px] hover:opacity-50"
-              size={24}
-            />
-          }
-        />
+          <WithTooltip
+            delayDuration={0}
+            side="top"
+            display={<div>Adjust retrieval settings.</div>}
+            trigger={
+              <IconAdjustmentsHorizontal
+                className="cursor-pointer pt-[4px] hover:opacity-50"
+                size={24}
+              />
+            }
+          />
         </span>
       </DialogTrigger>
 

@@ -8,9 +8,10 @@ type Body = {
   chatId: string
   messageId?: string
   images: string[]
-  purpose?: "general" | "outfit_reference"
+  purpose?: "general" | "outfit_person_base" | "outfit_item" | "outfit_result"
   isPrimary?: boolean
   replace?: boolean
+  outfitVersionId?: string
 }
 
 function extFromMime(mime: string) {
@@ -37,8 +38,10 @@ export async function POST(request: Request) {
     images,
     purpose = "general",
     isPrimary = false,
-    replace = false
+    replace = false,
+    outfitVersionId
   } = (await request.json()) as Body
+
   if (!chatId || !Array.isArray(images) || images.length === 0) {
     return new Response("chatId and images are required", { status: 400 })
   }
@@ -46,15 +49,16 @@ export async function POST(request: Request) {
   const uploadedPaths: string[] = []
   const insertedAssetIds: string[] = []
 
-  if (purpose === "outfit_reference" && isPrimary) {
-    const { data: existingPrimary, error: existingPrimaryError } = await supabaseAny
-      .from("user_image_assets")
-      .select("id, storage_path")
-      .eq("user_id", user.id)
-      .eq("chat_id", chatId)
-      .eq("purpose", "outfit_reference")
-      .eq("is_primary", true)
-      .maybeSingle()
+  if (purpose === "outfit_person_base" && isPrimary) {
+    const { data: existingPrimary, error: existingPrimaryError } =
+      await supabaseAny
+        .from("user_image_assets")
+        .select("id, storage_path")
+        .eq("user_id", user.id)
+        .eq("chat_id", chatId)
+        .eq("purpose", "outfit_person_base")
+        .eq("is_primary", true)
+        .maybeSingle()
 
     if (existingPrimaryError) {
       return new Response(existingPrimaryError.message, { status: 500 })
@@ -108,7 +112,8 @@ export async function POST(request: Request) {
         mime_type: mimeType,
         size_bytes: bytes.byteLength,
         purpose,
-        is_primary: isPrimary && index === 0
+        is_primary: isPrimary && index === 0,
+        outfit_version_id: outfitVersionId ?? null
       })
       .select("id")
       .single()

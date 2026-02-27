@@ -57,8 +57,9 @@ export async function POST(request: Request) {
           }
         })
         .filter(Boolean)
+      let historySummary = ""
 
-      if (imageParts.length === 0 && chatId) {
+      if (chatId) {
         const supabase = createClient(cookies())
         const supabaseAny = supabase as any
         const {
@@ -66,62 +67,118 @@ export async function POST(request: Request) {
         } = await supabase.auth.getUser()
 
         if (user) {
-          let { data: referenceAsset, error: referenceAssetError } =
+          const { data: baseAsset, error: baseAssetError } = await supabaseAny
+            .from("user_image_assets")
+            .select("bucket, storage_path, mime_type")
+            .eq("user_id", user.id)
+            .eq("chat_id", chatId)
+            .eq("purpose", "outfit_person_base")
+            .eq("is_primary", true)
+            .maybeSingle()
+
+          if (baseAssetError) {
+            return new Response(
+              JSON.stringify({ message: baseAssetError.message }),
+              { status: 500 }
+            )
+          }
+
+          const { data: latestResultAsset, error: latestResultAssetError } =
             await supabaseAny
               .from("user_image_assets")
               .select("bucket, storage_path, mime_type")
               .eq("user_id", user.id)
               .eq("chat_id", chatId)
-              .eq("purpose", "outfit_reference")
-              .eq("is_primary", true)
+              .eq("purpose", "outfit_result")
+              .order("created_at", { ascending: false })
+              .limit(1)
               .maybeSingle()
 
-          if (referenceAssetError) {
+          if (latestResultAssetError) {
             return new Response(
-              JSON.stringify({ message: referenceAssetError.message }),
+              JSON.stringify({ message: latestResultAssetError.message }),
               { status: 500 }
             )
           }
 
-          // Fallback for older rows that were stored without reference flags.
-          if (!referenceAsset) {
-            const { data: fallbackAsset, error: fallbackAssetError } =
-              await supabaseAny
-                .from("user_image_assets")
-                .select("bucket, storage_path, mime_type")
-                .eq("user_id", user.id)
-                .eq("chat_id", chatId)
-                .order("created_at", { ascending: false })
-                .limit(1)
-                .maybeSingle()
+          const { data: latestOutfitItems, error: latestOutfitItemsError } =
+            await supabaseAny
+              .from("user_image_assets")
+              .select("bucket, storage_path, mime_type")
+              .eq("user_id", user.id)
+              .eq("chat_id", chatId)
+              .eq("purpose", "outfit_item")
+              .order("created_at", { ascending: false })
+              .limit(3)
 
-            if (fallbackAssetError) {
-              return new Response(
-                JSON.stringify({ message: fallbackAssetError.message }),
-                { status: 500 }
-              )
-            }
-
-            referenceAsset = fallbackAsset
+          if (latestOutfitItemsError) {
+            return new Response(
+              JSON.stringify({ message: latestOutfitItemsError.message }),
+              { status: 500 }
+            )
           }
 
-          if (referenceAsset?.bucket && referenceAsset?.storage_path) {
-            const { data: signedData, error: signedError } = await supabase.storage
-              .from(referenceAsset.bucket)
-              .createSignedUrl(referenceAsset.storage_path, 60)
+          const { data: versions, error: versionsError } = await supabaseAny
+            .from("outfit_versions")
+            .select("summary")
+            .eq("user_id", user.id)
+            .eq("chat_id", chatId)
+            .order("created_at", { ascending: false })
+            .limit(3)
+
+          if (versionsError) {
+            return new Response(
+              JSON.stringify({ message: versionsError.message }),
+              { status: 500 }
+            )
+          }
+
+          historySummary = (versions || [])
+            .map((version: { summary?: string }) => version.summary || "")
+            .filter(Boolean)
+            .reverse()
+            .join("\n")
+
+          const assetsToLoad = [
+            baseAsset,
+            latestResultAsset,
+            ...(latestOutfitItems || [])
+          ].filter(Boolean) as {
+            bucket: string
+            storage_path: string
+            mime_type: string | null
+          }[]
+
+          // Backward compatibility for chats without outfit-version assets.
+          if (assetsToLoad.length === 0 && imageParts.length === 0) {
+            const { data: fallbackAsset } = await supabaseAny
+              .from("user_image_assets")
+              .select("bucket, storage_path, mime_type")
+              .eq("user_id", user.id)
+              .eq("chat_id", chatId)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+
+            if (fallbackAsset) assetsToLoad.push(fallbackAsset)
+          }
+
+          for (const asset of assetsToLoad) {
+            const { data: signedData, error: signedError } =
+              await supabase.storage
+                .from(asset.bucket)
+                .createSignedUrl(asset.storage_path, 60)
 
             if (!signedError && signedData?.signedUrl) {
               const binary = await fetch(signedData.signedUrl)
               if (binary.ok) {
                 const arrayBuffer = await binary.arrayBuffer()
-                imageParts = [
-                  {
-                    inlineData: {
-                      data: Buffer.from(arrayBuffer).toString("base64"),
-                      mimeType: referenceAsset.mime_type || "image/jpeg"
-                    }
+                imageParts.push({
+                  inlineData: {
+                    data: Buffer.from(arrayBuffer).toString("base64"),
+                    mimeType: asset.mime_type || "image/jpeg"
                   }
-                ]
+                })
               }
             }
           }
@@ -138,7 +195,7 @@ export async function POST(request: Request) {
         )
       }
 
-      const styledPrompt = `${prompt}
+      const styledPrompt = `${historySummary ? `Outfit history:\n${historySummary}\n\n` : ""}${prompt}
 
       Style requirements:
       - plain pure white background (#FFFFFF)

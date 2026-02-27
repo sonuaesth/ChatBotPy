@@ -32,8 +32,15 @@ const looksLikeImageRequest = (message: string) => {
 
   if (input.startsWith("/image ")) return true
 
-  const imageWords = ["image", "picture", "photo", "illustration", "render"]
-  const creationWords = ["generate", "create", "make", "draw", "design"]
+  const imageWords = [
+    "image",
+    "picture",
+    "photo",
+    "illustration",
+    "render",
+    "pic"
+  ]
+  const creationWords = ["generate", "create", "make", "draw", "design", "add"]
 
   return (
     imageWords.some(word => input.includes(word)) &&
@@ -556,6 +563,32 @@ export const handleCreateMessages = async (
       finalAssistantMessage
     ])) as Tables<"messages">[]
 
+    const isImageEditFlow = looksLikeImageRequest(messageContent)
+    let outfitVersionId: string | null = null
+
+    if (isImageEditFlow) {
+      const versionResp = await fetch("/api/outfit/version", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chatId: currentChat.id,
+          messageId: createdMessages[0].id,
+          instruction: messageContent,
+          summary: messageContent
+        })
+      })
+
+      if (versionResp.ok) {
+        const version = await versionResp.json()
+        outfitVersionId = version.id
+      } else {
+        console.warn(
+          "Failed to create outfit version:",
+          await versionResp.text()
+        )
+      }
+    }
+
     const imageDataUrls = newMessageImages
       .map(image => image.base64)
       .filter(Boolean)
@@ -563,6 +596,25 @@ export const handleCreateMessages = async (
 
     if (imageDataUrls.length > 0) {
       try {
+        if (isImageEditFlow) {
+          await fetch("/api/images/upload", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              chatId: currentChat.id,
+              messageId: createdMessages[0].id,
+              images: [imageDataUrls[0]],
+              purpose: "outfit_person_base",
+              isPrimary: true,
+              replace: false
+            })
+          }).catch(error => {
+            console.warn("Failed to persist outfit base image:", error)
+          })
+        }
+
         const uploadResponse = await fetch("/api/images/upload", {
           method: "POST",
           headers: {
@@ -572,8 +624,9 @@ export const handleCreateMessages = async (
             chatId: currentChat.id,
             messageId: createdMessages[0].id,
             images: imageDataUrls,
-            purpose: "general",
-            isPrimary: false
+            purpose: isImageEditFlow ? "outfit_item" : "general",
+            isPrimary: false,
+            outfitVersionId
           })
         })
 
@@ -590,23 +643,29 @@ export const handleCreateMessages = async (
       }
     }
 
-    if (looksLikeImageRequest(messageContent) && imageDataUrls.length > 0) {
-      await fetch("/api/images/upload", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          chatId: currentChat.id,
-          messageId: createdMessages[0].id,
-          images: [imageDataUrls[0]],
-          purpose: "outfit_reference",
-          isPrimary: true,
-          replace: false
+    if (isImageEditFlow && assistantImagePaths.length > 0 && outfitVersionId) {
+      const generatedDataUrls = assistantImagePaths.filter(path =>
+        path.startsWith("data:image/")
+      )
+
+      if (generatedDataUrls.length > 0) {
+        await fetch("/api/images/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            chatId: currentChat.id,
+            messageId: createdMessages[1].id,
+            images: generatedDataUrls,
+            purpose: "outfit_result",
+            isPrimary: false,
+            outfitVersionId
+          })
+        }).catch(error => {
+          console.warn("Failed to persist outfit result images:", error)
         })
-      }).catch(error => {
-        console.warn("Failed to persist outfit reference image:", error)
-      })
+      }
     }
 
     setChatImages(prevImages => [

@@ -103,7 +103,6 @@ export const Dashboard: FC<DashboardProps> = ({ children }) => {
         ) : (
           children
         )}
-
       </div>
     </div>
   )

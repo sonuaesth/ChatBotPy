@@ -3,7 +3,7 @@ import Link from "next/link"
 export default function SetupPage() {
   return (
     <div className="flex h-full items-center justify-center px-6">
-      <div className="w-full max-w-md space-y-6 rounded-lg border border-DEFAULT bg-background p-6">
+      <div className="bg-background w-full max-w-md space-y-6 rounded-lg border border-DEFAULT p-6">
         <div className="space-y-4">
           <div>Welcome to AI Chatbot!</div>
           <div>Click continue to start chatting.</div>

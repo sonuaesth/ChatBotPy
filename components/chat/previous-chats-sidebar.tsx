@@ -28,12 +28,12 @@ export const PreviousChatsSidebar: FC<PreviousChatsSidebarProps> = ({}) => {
 
   return (
     <div className="m-3 flex h-full w-[280px] flex-col rounded-md">
-      <div className="px-2 pb-3 text-3xl font-semibold border-b-4 border-DEFAULT">
+      <div className="border-DEFAULT border-b-4 px-2 pb-3 text-3xl font-semibold">
         Previous Chats
       </div>
 
       {recentChats.length === 0 ? (
-        <div className="text-muted-foreground px-2 pb-2 text-xl text-baseline">
+        <div className="text-muted-foreground text-baseline px-2 pb-2 text-xl">
           No previous chats yet.
         </div>
       ) : (

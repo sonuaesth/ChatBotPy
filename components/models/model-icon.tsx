@@ -34,10 +34,14 @@ export const ModelIcon: FC<ModelIconProps> = ({
   return (
     <div
       className={cn(
-        "flex items-center justify-center rounded-sm border border-DEFAULT bg-muted text-foreground font-semibold",
+        "bg-muted text-foreground flex items-center justify-center rounded-sm border border-DEFAULT font-semibold",
         props.className
       )}
-      style={{ width, height, fontSize: Math.max(10, Math.floor(width * 0.45)) }}
+      style={{
+        width,
+        height,
+        fontSize: Math.max(10, Math.floor(width * 0.45))
+      }}
     >
       {label}
     </div>

@@ -9,5 +9,7 @@ interface ChatIdPageProps {
 }
 
 export default function ChatIDPage({ params }: ChatIdPageProps) {
-  redirect(`/${params.locale}/${params.workspaceid}/chat?chatid=${params.chatid}`)
+  redirect(
+    `/${params.locale}/${params.workspaceid}/chat?chatid=${params.chatid}`
+  )
 }

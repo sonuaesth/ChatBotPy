@@ -220,7 +220,13 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
           <IconCirclePlus
             className="absolute bottom-[12px] left-3 cursor-pointer p-1 hover:opacity-50"
             size={32}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              if (fileInputRef.current) {
+                // Reset value so selecting the same file triggers onChange again.
+                fileInputRef.current.value = ""
+                fileInputRef.current.click()
+              }
+            }}
           />
 
           {/* Hidden input to select files from device */}
@@ -231,6 +237,7 @@ export const ChatInput: FC<ChatInputProps> = ({}) => {
             onChange={e => {
               if (!e.target.files) return
               handleSelectDeviceFile(e.target.files[0])
+              e.target.value = ""
             }}
             accept={filesToAccept}
           />

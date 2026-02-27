@@ -24,7 +24,9 @@ export const WithTooltip: FC<WithTooltipProps> = ({
   return (
     <TooltipProvider delayDuration={delayDuration}>
       <Tooltip>
-        <TooltipTrigger>{trigger}</TooltipTrigger>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">{trigger}</span>
+        </TooltipTrigger>
 
         <TooltipContent side={side}>{display}</TooltipContent>
       </Tooltip>

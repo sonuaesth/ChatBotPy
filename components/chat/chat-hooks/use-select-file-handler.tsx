@@ -53,6 +53,7 @@ export const useSelectFileHandler = () => {
 
     if (file) {
       let simplifiedFileType = file.type.split("/")[1]
+      const tempId = crypto.randomUUID()
 
       let reader = new FileReader()
 
@@ -73,7 +74,7 @@ export const useSelectFileHandler = () => {
         setNewMessageFiles(prev => [
           ...prev,
           {
-            id: "loading",
+            id: tempId,
             name: file.name,
             type: simplifiedFileType,
             file: file
@@ -112,7 +113,7 @@ export const useSelectFileHandler = () => {
 
           setNewMessageFiles(prev =>
             prev.map(item =>
-              item.id === "loading"
+              item.id === tempId
                 ? {
                     id: createdFile.id,
                     name: createdFile.name,
@@ -173,7 +174,7 @@ export const useSelectFileHandler = () => {
 
             setNewMessageFiles(prev =>
               prev.map(item =>
-                item.id === "loading"
+                item.id === tempId
                   ? {
                       id: createdFile.id,
                       name: createdFile.name,
@@ -191,7 +192,7 @@ export const useSelectFileHandler = () => {
           setNewMessageImages(prev =>
             prev.filter(img => img.messageId !== "temp")
           )
-          setNewMessageFiles(prev => prev.filter(file => file.id !== "loading"))
+          setNewMessageFiles(prev => prev.filter(file => file.id !== tempId))
         }
       }
     }

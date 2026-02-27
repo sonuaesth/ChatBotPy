@@ -4,7 +4,6 @@ import { createChatFiles } from "@/db/chat-files"
 import { createChat } from "@/db/chats"
 import { createMessageFileItems } from "@/db/message-file-items"
 import { createMessages, updateMessage } from "@/db/messages"
-import { uploadMessageImage } from "@/db/storage/message-images"
 import {
   buildFinalMessages,
   adaptMessagesForGoogleGemini
@@ -33,8 +32,15 @@ const looksLikeImageRequest = (message: string) => {
 
   if (input.startsWith("/image ")) return true
 
-  const imageWords = ["image", "picture", "photo", "illustration", "render"]
-  const creationWords = ["generate", "create", "make", "draw", "design"]
+  const imageWords = [
+    "image",
+    "picture",
+    "photo",
+    "illustration",
+    "render",
+    "pic"
+  ]
+  const creationWords = ["generate", "create", "make", "draw", "design", "add"]
 
   return (
     imageWords.some(word => input.includes(word)) &&
@@ -227,9 +233,12 @@ export const handleHostedChat = async (
 
   let draftMessages = await buildFinalMessages(payload, profile, chatImages)
 
-  let formattedMessages : any[] = []
+  let formattedMessages: any[] = []
   if (provider === "google") {
-    formattedMessages = await adaptMessagesForGoogleGemini(payload, draftMessages)
+    formattedMessages = await adaptMessagesForGoogleGemini(
+      payload,
+      draftMessages
+    )
   } else {
     formattedMessages = draftMessages
   }
@@ -245,15 +254,44 @@ export const handleHostedChat = async (
 
   const lastUserMessage =
     payload.chatMessages[payload.chatMessages.length - 1]?.message.content ?? ""
-  const shouldGenerateImage =
-    provider === "openai" && looksLikeImageRequest(lastUserMessage)
+
+  const shouldGenerateImage = looksLikeImageRequest(lastUserMessage)
 
   if (shouldGenerateImage) {
+    const chatIdForImageGeneration = [...payload.chatMessages]
+      .reverse()
+      .find(chatMessage => !!chatMessage.message.chat_id)?.message.chat_id
+
+    const imageDataUrls = newMessageImages
+      .map(image => image.base64)
+      .filter(Boolean)
+
+    if (imageDataUrls.length > 0 && chatIdForImageGeneration) {
+      await fetch("/api/images/upload", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          chatId: chatIdForImageGeneration,
+          images: [imageDataUrls[0]],
+          purpose: "outfit_reference",
+          isPrimary: true,
+          replace: false
+        })
+      }).catch(error => {
+        console.warn("Failed to persist outfit reference image:", error)
+      })
+    }
+
     const imageResponse = await fetchChatResponse(
-      apiEndpoint,
+      "/api/chat/google",
       {
         mode: "image",
-        prompt: lastUserMessage
+        prompt: lastUserMessage,
+        images: imageDataUrls,
+        chatId: chatIdForImageGeneration,
+        chatSettings: payload.chatSettings
       },
       true,
       newAbortController,
@@ -525,23 +563,110 @@ export const handleCreateMessages = async (
       finalAssistantMessage
     ])) as Tables<"messages">[]
 
-    // Upload each image (stored in newMessageImages) for the user message to message_images bucket
-    const uploadPromises = newMessageImages
-      .filter(obj => obj.file !== null)
-      .map(obj => {
-        let filePath = `${profile.user_id}/${currentChat.id}/${
-          createdMessages[0].id
-        }/${uuidv4()}`
+    const isImageEditFlow = looksLikeImageRequest(messageContent)
+    let outfitVersionId: string | null = null
 
-        return uploadMessageImage(filePath, obj.file as File).catch(error => {
-          console.error(`Failed to upload image at ${filePath}:`, error)
-          return null
+    if (isImageEditFlow) {
+      const versionResp = await fetch("/api/outfit/version", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chatId: currentChat.id,
+          messageId: createdMessages[0].id,
+          instruction: messageContent,
+          summary: messageContent
         })
       })
 
-    const paths = (await Promise.all(uploadPromises)).filter(
-      Boolean
-    ) as string[]
+      if (versionResp.ok) {
+        const version = await versionResp.json()
+        outfitVersionId = version.id
+      } else {
+        console.warn(
+          "Failed to create outfit version:",
+          await versionResp.text()
+        )
+      }
+    }
+
+    const imageDataUrls = newMessageImages
+      .map(image => image.base64)
+      .filter(Boolean)
+    let paths: string[] = []
+
+    if (imageDataUrls.length > 0) {
+      try {
+        if (isImageEditFlow) {
+          await fetch("/api/images/upload", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              chatId: currentChat.id,
+              messageId: createdMessages[0].id,
+              images: [imageDataUrls[0]],
+              purpose: "outfit_person_base",
+              isPrimary: true,
+              replace: false
+            })
+          }).catch(error => {
+            console.warn("Failed to persist outfit base image:", error)
+          })
+        }
+
+        const uploadResponse = await fetch("/api/images/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            chatId: currentChat.id,
+            messageId: createdMessages[0].id,
+            images: imageDataUrls,
+            purpose: isImageEditFlow ? "outfit_item" : "general",
+            isPrimary: false,
+            outfitVersionId
+          })
+        })
+
+        if (!uploadResponse.ok) {
+          throw new Error(await uploadResponse.text())
+        }
+
+        const uploadData = (await uploadResponse.json()) as {
+          paths?: string[]
+        }
+        paths = uploadData.paths ?? []
+      } catch (error) {
+        console.error("Failed to upload message images via API:", error)
+      }
+    }
+
+    if (isImageEditFlow && assistantImagePaths.length > 0 && outfitVersionId) {
+      const generatedDataUrls = assistantImagePaths.filter(path =>
+        path.startsWith("data:image/")
+      )
+
+      if (generatedDataUrls.length > 0) {
+        await fetch("/api/images/upload", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            chatId: currentChat.id,
+            messageId: createdMessages[1].id,
+            images: generatedDataUrls,
+            purpose: "outfit_result",
+            isPrimary: false,
+            outfitVersionId
+          })
+        }).catch(error => {
+          console.warn("Failed to persist outfit result images:", error)
+        })
+      }
+    }
 
     setChatImages(prevImages => [
       ...prevImages,
